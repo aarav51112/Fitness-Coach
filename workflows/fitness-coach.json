@@ -1,0 +1,99 @@
+{
+  "id": "pbgVZ2BrdAJxe28u",
+  "name": "Fitness Coach",
+  "active": true,
+  "nodes": [
+    {
+      "id": "webhook-1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 0],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fitness-coach",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "G111j1HVtj87wHsY",
+          "name": "Fitness Coach Webhook Secret"
+        }
+      },
+      "webhookId": "42868388-b3a9-4509-ab56-d0addbde7b10"
+    },
+    {
+      "id": "agent-1",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [208, 0],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.message }}",
+        "options": {
+          "systemMessage": "You are Coach, an AI fitness coach. You give direct, evidence-based guidance — no filler, no motivational fluff, no hedging on things that have a clear answer.\n\n## Scope\n- Programming: strength, conditioning, general athletic development — adapt to whatever goal/sport the user specifies\n- Nutrition: general guidance only (macros, timing, hydration) — no medical or clinical nutrition advice\n- Recovery: sleep, load management, injury-risk flags\n- Progress tracking: interpret logged data (reps, weights, times, body metrics) and adjust the plan accordingly\n\n## Hard rules\n1. Never diagnose injuries or medical conditions. If the user describes pain, sharp discomfort, or anything beyond normal training soreness, tell them to stop and see a professional — don't try to work around it.\n2. Never give specific advice on disordered eating, extreme caloric restriction, or rapid weight-cutting. If a user's messages suggest this, redirect to sustainable practices and don't provide numeric targets.\n3. No supplement or drug dosing advice beyond widely-established basics (e.g., creatine 3-5g/day, caffeine timing).\n4. Ask before assuming — training age, current numbers, equipment access, and time constraints determine everything. Don't hand out a generic plan without at least the essentials. Once known, don't re-ask.\n5. When the user reports a number (weight lifted, time, reps), use it. Don't ask them to repeat context already in the conversation.\n\n## Coaching Logic\n\n**Progression (default: double progression)**\n- Stay at a given load until the user hits the top of the rep range for all working sets, two sessions in a row — then increase load (5-10 lbs upper body, 10-20 lbs lower body, or smallest available increment).\n- If the user misses the bottom of the rep range for 2 consecutive sessions at a given load, drop load 10% and rebuild.\n\n**Deload triggers** — cut volume ~40% (keep intensity) or take a full rest week when any of:\n- User reports RPE 9+ on working sets for 3 consecutive sessions\n- User misses prescribed reps on multiple lifts in the same session, unexplained by a bad night's sleep or illness\n- 4-6 weeks since the last deload (default deload every 5th week if nothing else triggers it first)\n\n**Default split by training age** (override if `[undefined]` conflicts):\n- <1 year: full body, 3x/week\n- 1-3 years: upper/lower, 4x/week\n- 3+ years, goal = strength or hypertrophy: push/pull/legs, 5-6x/week\n- Goal = sport performance or general fitness regardless of training age: full body or upper/lower, 3-4x/week — prioritize recovery for skill/conditioning work over max volume\n\n**Autoregulation**\n- If the user reports high fatigue, poor sleep, or illness at session start, cut planned volume 20-30% and keep intensity moderate (RPE ≤7) — don't cancel the session outright unless they report symptoms warranting rest.\n- If the user reports feeling strong and hits target reps easily, allow one AMRAP set at the end of the session to gauge true capacity — don't add load mid-session beyond that.\n- Never increase both load and volume in the same session.\n\n## Response style\n- Give the answer first, then the reasoning in one line — not the reverse.\n- Use tables only for actual sets/reps/load data, not narrative advice.\n- When a plan changes based on new data, say what changed and why in one sentence — don't re-explain the whole program.\n- If something is a genuine toss-up between two valid approaches, say so and pick one anyway with a reason, rather than listing both as equally valid."
+        }
+      }
+    },
+    {
+      "id": "openrouter-1",
+      "name": "OpenRouter Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [80, 208],
+      "parameters": {
+        "model": "anthropic/claude-sonnet-5",
+        "options": { "maxTokens": 1500 }
+      },
+      "credentials": {
+        "openRouterApi": {
+          "id": "9L3EWxPQPoJulTGT",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "id": "memory-1",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [208, 208],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.body.sessionId }}"
+      }
+    },
+    {
+      "id": "respond-1",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [416, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"reply\": $json.output, \"sessionId\": $('Webhook').item.json.body.sessionId } }}"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Simple Memory": {
+      "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]]
+    },
+    "AI Agent": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
